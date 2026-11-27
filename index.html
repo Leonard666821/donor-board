@@ -13,7 +13,7 @@ canvas{display:block;max-width:100%;height:auto}
 .row{display:grid;grid-template-columns:24px minmax(0,2fr) minmax(0,1fr);gap:8px;align-items:center}
 input,select,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-width:0}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button{cursor:pointer}#hide{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button{cursor:pointer}button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}#hide{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 p{margin:0;opacity:.75}
 body.see{background:transparent}body.green{background:#00ff00}
@@ -28,8 +28,10 @@ body.only #panel{display:none}body.only main{padding:0;margin:0}
   <div class="row"><b>2.</b><input id="n1" placeholder="NONE" maxlength="30" aria-label="2nd place name"><input id="a1" placeholder="0" inputmode="numeric" maxlength="12" aria-label="2nd place amount"></div>
   <div class="row"><b>3.</b><input id="n2" placeholder="NONE" maxlength="30" aria-label="3rd place name"><input id="a2" placeholder="0" inputmode="numeric" maxlength="12" aria-label="3rd place amount"></div>
   <div class="tools">
-    <label for="mode">Background</label>
-    <select id="mode"><option value="dark">Dark</option><option value="green">Green screen</option><option value="see">See-through (OBS)</option></select>
+    <span>Background</span><input type="hidden" id="mode">
+    <button type="button" data-mode="dark">Dark</button>
+    <button type="button" data-mode="green">Green screen</button>
+    <button type="button" data-mode="see">See-through (OBS)</button>
     <button type="button" id="hide">Show only the text</button>
     <button type="button" id="reset">Reset names</button>
   </div>
@@ -39,16 +41,19 @@ body.only #panel{display:none}body.only main{padding:0;margin:0}
 <script>
 const $=id=>document.getElementById(id), cv=$('board'), g=cv.getContext('2d');
 const ids=['title','n0','n1','n2','a0','a1','a2','mode'], KEY='donorboard';
-const defaults={title:'Top Donaters This Stream:',n0:'',n1:'',n2:'',a0:'',a1:'',a2:'',mode:'dark'};
+const defaults={title:'Top Donaters This Stream:',n0:'',n1:'',n2:'',a0:'',a1:'',a2:'',mode:window.obsstudio?'see':'dark'};
 let saved={}; try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
 ids.forEach(i=>$(i).value=saved[i]??defaults[i]);
-function mode(){document.body.classList.remove('see','green');if($('mode').value!=='dark')document.body.classList.add($('mode').value)}
+function mode(){document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mode===$('mode').value));document.body.classList.remove('see','green');if($('mode').value!=='dark')document.body.classList.add($('mode').value)}
 function save(){const o={};ids.forEach(i=>o[i]=$(i).value);try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}mode()}
 $('panel').addEventListener('input',save);
 $('panel').addEventListener('submit',e=>e.preventDefault());
 $('reset').onclick=()=>{['n0','n1','n2','a0','a1','a2'].forEach(i=>$(i).value='');save()};
-$('hide').onclick=()=>document.body.classList.add('only');
-document.addEventListener('dblclick',e=>{if(!e.target.closest('input,select,button'))document.body.classList.toggle('only')});
+document.querySelectorAll('[data-mode]').forEach(x=>x.onclick=()=>{$('mode').value=x.dataset.mode;save()});
+function only(v){document.body.classList.toggle('only',v);try{localStorage.setItem(KEY+'-only',v?'1':'')}catch(e){}}
+try{if(localStorage.getItem(KEY+'-only'))document.body.classList.add('only')}catch(e){}
+$('hide').onclick=()=>only(true);
+document.addEventListener('dblclick',e=>{if(!e.target.closest('input,select,button'))only(!document.body.classList.contains('only'))});
 mode();
 const COLS=['#ff003c','#ff00aa','#be28ff','#ff3cdc'];
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
