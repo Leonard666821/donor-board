@@ -84,6 +84,11 @@ button{font:inherit;font-weight:700;padding:10px 14px;border-radius:9px;border:0
 button.switch{width:100%;margin:0;text-align:left;font-weight:500;background:#07130f;border:1px solid #ffd24a}
 .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.three button{margin:0;background:#4a0a14}.three button.on{background:#139150;box-shadow:inset 0 0 0 2px #ffd24a}
 #prizeLock{padding:9px 11px;border-radius:8px;background:#07130f}
+.link{display:none;padding:8px 11px;border-radius:8px;margin:8px 0 0;background:#7a1020;font-weight:700}.link.ok{background:#0e6b3c}
+body.stream #panel{display:none!important}
+body.dock{background:#10291f}body.dock .link{display:block}body.dock #hide,body.dock #panelNote{display:none}
+body.dock #panel{inset:0;max-width:none;border-width:4px;padding:10px}
+@media (max-width:460px){body.dock .two{grid-template-columns:1fr}body.dock .three{grid-template-columns:1fr}}
 small{display:block;opacity:.75;margin-top:3px}
 #history{margin:0;padding-left:20px}
 </style></head>
@@ -103,7 +108,8 @@ small{display:block;opacity:.75;margin-top:3px}
 
 <form id="panel" autocomplete="off">
   <h2>🎁 Present Game Settings</h2>
-  <small>Anything in this box can be seen on stream while it is open in OBS.</small>
+  <small id="panelNote">Anything in this box can be seen on stream while it is open in OBS.</small>
+  <div id="link" class="link" role="status">🔴 Looking for the game...</div>
   <h3>YouTube chat</h3>
   <label for="video">Your livestream link or video ID</label><input id="video" placeholder="https://youtube.com/watch?v=...">
   <label for="key">YouTube API key (stays hidden as dots)</label><input id="key" type="password">
@@ -117,7 +123,7 @@ small{display:block;opacity:.75;margin-top:3px}
     <label for="mode">Who decides?</label><select id="mode"><option value="random">All random: 1 present, secret place</option><option value="count">I choose how many, places are random</option><option value="pick">I choose exactly which presents</option></select>
     <div id="countRow"><label for="howmany">How many presents have Robux?</label><select id="howmany"><option value="1">1 of 3 presents</option><option value="2">2 of 3 presents</option><option value="3">All 3 presents</option></select></div>
     <div id="pickRow"><label>Tap the presents that get Robux (✅ = Robux, ❌ = empty)</label><div class="three"><button type="button" data-p="1"></button><button type="button" data-p="2"></button><button type="button" data-p="3"></button></div><input id="picks" type="hidden">
-    <small>⚠️ Viewers can see this choice if the game is on your live scene. Switch to another scene first.</small></div>
+    <small id="pickNote">⚠️ Viewers can see this choice if the game is on your live scene. Switch to another scene first.</small></div>
   </div>
   <h3>Game</h3>
   <div class="two"><div><label for="secs">Voting time (seconds)</label><input id="secs" type="number" min="15" max="600"></div>
@@ -136,6 +142,10 @@ small{display:block;opacity:.75;margin-top:3px}
 
 <script>
 const $=id=>document.getElementById(id);
+// ?dock = private settings window inside OBS, ?stream = the game viewers see (never shows settings)
+const QUERY=new URLSearchParams(location.search),ROLE=QUERY.has('dock')?'dock':QUERY.has('stream')?'stream':'single';
+let remoteRunning=false,startFromDock=null;
+const link=window.BroadcastChannel?new BroadcastChannel('xmas-present-game-link'):null;
 const KEY='xmas-present-game-v1', HKEY=KEY+'-winners';
 const DEF={video:'',key:'',min:50,max:100,secs:60,late:10,change:'no',owner:'no',stay:30,sound:'yes',scene:'yes',mode:'random',howmany:'2',picks:'1',title:'PICK A PRESENT!'};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -149,7 +159,7 @@ document.querySelectorAll('#panel select').forEach(sel=>{
   btn.onclick=()=>{sel.selectedIndex=(sel.selectedIndex+1)%sel.options.length;show();save()};
   sel.hidden=true;sel.after(btn);show()});
 function prizeRows(){
-  const running=!!(round&&!round.done);$('prizeLock').hidden=!running;$('prizeBox').hidden=running;
+  const running=ROLE==='dock'?remoteRunning:!!(round&&!round.done);$('prizeLock').hidden=!running;$('prizeBox').hidden=running;
   $('countRow').hidden=$('mode').value!=='count';$('pickRow').hidden=$('mode').value!=='pick';
   document.querySelectorAll('[data-p]').forEach(b=>{const on=$('picks').value.includes(b.dataset.p);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=(on?'✅':'❌')+' Present '+b.dataset.p})}
 $('modeBtn').addEventListener('click',prizeRows);
@@ -158,7 +168,7 @@ document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const set=new Se
   $('picks').value=[...set].sort().join('');status('Saved for the next round.');save();prizeRows()});
 if(window.obsstudio){document.body.classList.add('obs');document.documentElement.classList.add('obs');$('panel').hidden=false}
 
-function status(msg,bad){$('status').textContent=msg;$('status').classList.toggle('bad',!!bad)}
+function status(msg,bad){$('status').textContent=msg;$('status').classList.toggle('bad',!!bad);if(ROLE!=='dock')report()}
 // fair random whole number from 0 to n-1
 function rand(n){const a=new Uint32Array(1),lim=Math.floor(4294967296/n)*n;do crypto.getRandomValues(a);while(a[0]>=lim);return a[0]%n}
 
@@ -418,11 +428,57 @@ function close_(){round=null;prizeRows();$('stage').hidden=true;confetti=[];coin
 
 function history_(){const h=store.get(HKEY,[]);$('history').replaceChildren(...(h.length?h.map(x=>{const li=document.createElement('li');li.textContent=`${x.name}: ${x.amount} Robux (${x.at})`;return li}):[Object.assign(document.createElement('li'),{textContent:'No winners yet'})]))}
 history_();prizeRows();
-$('panel').addEventListener('submit',e=>{e.preventDefault();play(false)});
+$('panel').addEventListener('submit',e=>{e.preventDefault();if(ROLE==='dock')startFromDock();else play(false)});
 $('test').onclick=()=>play(true);
 $('cancel').onclick=()=>{close_();status('Game stopped.')};
 $('hide').onclick=()=>$('panel').hidden=true;
 $('clear').onclick=()=>{if($('clear').dataset.sure){store.set(HKEY,[]);history_();delete $('clear').dataset.sure;$('clear').textContent='Clear winner list'}else{$('clear').dataset.sure=1;$('clear').textContent='Click again to clear'}};
 document.addEventListener('click',e=>{if($('panel').hidden&&!e.target.closest('#panel'))$('panel').hidden=false;},true);
+
+/* ---------- link between the private dock and the game ---------- */
+const GAME_ID=Math.random().toString(36).slice(2);
+function report(){
+  if(ROLE!=='stream'||!link)return;
+  link.postMessage({type:'state',id:GAME_ID,running:!!(round&&!round.done),status:$('status').textContent,bad:$('status').classList.contains('bad'),history:store.get(HKEY,[])})}
+if(ROLE==='stream'){
+  document.body.classList.add('stream');
+  if(link)link.onmessage=e=>{const m=e.data||{};
+    if(m.type==='ping')return report();
+    if(m.type!=='cmd'||(m.to&&m.to!==GAME_ID))return;
+    if(m.cmd==='play'){
+      if(!(round&&!round.done)){Object.keys(DEF).forEach(k=>{if(typeof m.settings?.[k]==='string')$(k).value=m.settings[k]});save()}
+      play(!!m.test)}
+    if(m.cmd==='stop'){close_();status('Game stopped.')}
+    if(m.cmd==='clear'){store.set(HKEY,[]);history_();report()}};
+  setInterval(report,1000);report();
+}
+if(ROLE==='dock'){
+  document.body.classList.add('dock');$('panel').hidden=false;$('stage').hidden=true;
+  $('pickNote').textContent='🔒 Only you see this window. It is not part of your stream scenes.';
+  const games=new Map();let last='';
+  const live=()=>{for(const [id,t] of games)if(Date.now()-t>3500)games.delete(id);return [...games.keys()]};
+  function linkRow(){
+    const n=live().length,el=$('link');el.classList.toggle('ok',n===1);
+    el.textContent=n===1?'🟢 Game connected':n>1?'🔴 '+n+' game copies are running. Keep only 1 game source (use "add existing" in other scenes).':'🔴 Game not found. Is the OBS game source added with ?stream at the end of its link?';
+    if(!n&&remoteRunning){remoteRunning=false;prizeRows()}}
+  if(link)link.onmessage=e=>{const m=e.data||{};if(m.type!=='state')return;
+    games.set(m.id,Date.now());linkRow();
+    if(remoteRunning!==m.running){remoteRunning=m.running;prizeRows()}
+    const key=m.status+'|'+m.bad;if(key!==last){last=key;status(m.status,m.bad)}
+    store.set(HKEY,m.history||[]);history_()};
+  function send(cmd,extra={}){
+    const ids=live();
+    if(ids.length!==1)return status(ids.length?'Not sent: more than 1 game copy is running.':'Not sent: the game is not connected.',true);
+    last='';save();link.postMessage({type:'cmd',cmd,to:ids[0],...extra})}
+  const settings=()=>Object.fromEntries(Object.keys(DEF).map(k=>[k,$(k).value]));
+  startFromDock=()=>send('play',{test:false,settings:settings()});
+  $('test').onclick=()=>send('play',{test:true,settings:settings()});
+  $('cancel').onclick=()=>send('stop');
+  const clearTwice=$('clear').onclick;
+  $('clear').onclick=()=>{const sure=$('clear').dataset.sure;clearTwice();if(sure)send('clear')};
+  status('Settings are ready.');
+  setInterval(()=>{link&&link.postMessage({type:'ping'});linkRow()},1000);
+  if(!link)status('This browser cannot connect the two windows.',true);
+}
 </script>
 </body></html>
