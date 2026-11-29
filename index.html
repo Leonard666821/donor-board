@@ -127,7 +127,6 @@ function draw(ms){
   s.fillStyle=sg;s.fillRect(0,0,W,H);g.drawImage(shineLayer,0,0);
   g.textAlign='left';
   [0,1,2].forEach(i=>bauble(84,232+i*92,i,t));
-  hat(60,glyphs[0]?glyphs[0].y-41:87,.82,-.45);
   g.font=FONT(66);holly(Math.min(W-52,70+g.measureText(title).width+24),152,.95);
   FLAKES.forEach(f=>{const u=(f.o+t*f.sp)%1;g.globalAlpha=Math.min(1,Math.sin(Math.PI*u)*2.5);flake(f.x*W+14*Math.sin(t+f.p*TAU),u*H,f.r,t*.6+f.p*TAU)});
   g.globalAlpha=1;
