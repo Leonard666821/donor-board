@@ -67,6 +67,7 @@ html.obs,body.obs{background:transparent}
 #r1{font-size:52px;line-height:1.2}#r2{font-size:36px;line-height:1.25;overflow-wrap:anywhere}
 #result.win #r2{animation:breathe .9s ease-in-out infinite;text-shadow:0 0 14px #ffd24a,0 3px 0 #000}
 @keyframes pop{from{transform:scale(.4);opacity:0}}
+#odds{position:absolute;top:628px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:5px 24px;border-radius:30px;background:#06142be6;border:3px solid #ffd24a;font-size:28px;letter-spacing:1px}
 #flash{position:absolute;inset:-400px;background:radial-gradient(closest-side,#fff8d0,#fff0 70%);opacity:0;pointer-events:none;z-index:5}
 #flash.go{animation:flash .8s ease-out}
 @keyframes flash{15%{opacity:.85}}
@@ -81,6 +82,8 @@ button{font:inherit;font-weight:700;padding:10px 14px;border-radius:9px;border:0
 #status{margin-top:10px;padding:9px 11px;border-radius:8px;background:#07130f;white-space:pre-wrap}
 #status.bad{background:#7a1020}
 button.switch{width:100%;margin:0;text-align:left;font-weight:500;background:#07130f;border:1px solid #ffd24a}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.three button{margin:0;background:#4a0a14}.three button.on{background:#139150;box-shadow:inset 0 0 0 2px #ffd24a}
+#prizeLock{padding:9px 11px;border-radius:8px;background:#07130f}
 small{display:block;opacity:.75;margin-top:3px}
 #history{margin:0;padding-left:20px}
 </style></head>
@@ -92,6 +95,7 @@ small{display:block;opacity:.75;margin-top:3px}
   <div id="sub" class="txt"></div>
   <div id="timer"></div>
   <div id="boxes"></div>
+  <div id="odds"></div>
   <canvas id="fx" width="1280" height="720"></canvas>
   <div id="flash"></div>
   <div id="result" hidden><div id="r1"></div><div id="r2"></div></div>
@@ -107,6 +111,14 @@ small{display:block;opacity:.75;margin-top:3px}
   <h3>Prize</h3>
   <div class="two"><div><label for="min">Smallest Robux prize</label><input id="min" type="number" min="1" step="1"></div>
   <div><label for="max">Biggest Robux prize</label><input id="max" type="number" min="1" step="1"></div></div>
+  <h3>Which presents have Robux?</h3>
+  <div id="prizeLock" hidden>🔒 Locked while a round is running.</div>
+  <div id="prizeBox">
+    <label for="mode">Who decides?</label><select id="mode"><option value="random">All random: 1 present, secret place</option><option value="count">I choose how many, places are random</option><option value="pick">I choose exactly which presents</option></select>
+    <div id="countRow"><label for="howmany">How many presents have Robux?</label><select id="howmany"><option value="1">1 of 3 presents</option><option value="2">2 of 3 presents</option><option value="3">All 3 presents</option></select></div>
+    <div id="pickRow"><label>Tap the presents that get Robux (✅ = Robux, ❌ = empty)</label><div class="three"><button type="button" data-p="1"></button><button type="button" data-p="2"></button><button type="button" data-p="3"></button></div><input id="picks" type="hidden">
+    <small>⚠️ Viewers can see this choice if the game is on your live scene. Switch to another scene first.</small></div>
+  </div>
   <h3>Game</h3>
   <div class="two"><div><label for="secs">Voting time (seconds)</label><input id="secs" type="number" min="15" max="600"></div>
   <div><label for="late">Extra wait for late votes (seconds)</label><input id="late" type="number" min="0" max="60"></div>
@@ -125,7 +137,7 @@ small{display:block;opacity:.75;margin-top:3px}
 <script>
 const $=id=>document.getElementById(id);
 const KEY='xmas-present-game-v1', HKEY=KEY+'-winners';
-const DEF={video:'',key:'',min:50,max:100,secs:60,late:10,change:'no',owner:'no',stay:30,sound:'yes',scene:'yes',title:'PICK A PRESENT!'};
+const DEF={video:'',key:'',min:50,max:100,secs:60,late:10,change:'no',owner:'no',stay:30,sound:'yes',scene:'yes',mode:'random',howmany:'2',picks:'1',title:'PICK A PRESENT!'};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const saved={...DEF,...store.get(KEY,{})};
 Object.keys(DEF).forEach(k=>$(k).value=saved[k]);
@@ -136,6 +148,14 @@ document.querySelectorAll('#panel select').forEach(sel=>{
   const show=()=>btn.textContent=sel.options[sel.selectedIndex].text+'  \u21c4';
   btn.onclick=()=>{sel.selectedIndex=(sel.selectedIndex+1)%sel.options.length;show();save()};
   sel.hidden=true;sel.after(btn);show()});
+function prizeRows(){
+  const running=!!(round&&!round.done);$('prizeLock').hidden=!running;$('prizeBox').hidden=running;
+  $('countRow').hidden=$('mode').value!=='count';$('pickRow').hidden=$('mode').value!=='pick';
+  document.querySelectorAll('[data-p]').forEach(b=>{const on=$('picks').value.includes(b.dataset.p);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=(on?'✅':'❌')+' Present '+b.dataset.p})}
+$('modeBtn').addEventListener('click',prizeRows);
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const set=new Set($('picks').value);
+  if(set.has(b.dataset.p)){if(set.size===1)return status('At least 1 present needs Robux, so viewers can really win.',true);set.delete(b.dataset.p)}else set.add(b.dataset.p);
+  $('picks').value=[...set].sort().join('');status('Saved for the next round.');save();prizeRows()});
 if(window.obsstudio){document.body.classList.add('obs');document.documentElement.classList.add('obs');$('panel').hidden=false}
 
 function status(msg,bad){$('status').textContent=msg;$('status').classList.toggle('bad',!!bad)}
@@ -145,13 +165,13 @@ function rand(n){const a=new Uint32Array(1),lim=Math.floor(4294967296/n)*n;do cr
 /* ---------- presents ---------- */
 //            light     main      dark      ribbon light, ribbon, ribbon dark
 const COLORS=[['#ff5a68','#d9162f','#7c0718','#fff3b0','#ffc933','#9a6200'],
-              ['#3fd687','#119352','#05502d','#ffffff','#f1f4f8','#8c99ad'],
+              ['#2bb673','#0c7a47','#033d24','#ff8f98','#dc1f36','#6e0414'],
               ['#5ea2ff','#1f5fd6','#0b2a70','#fff3b0','#ffc933','#9a6200']];
 const spark=(x,y,r,d)=>`<path class="tw" style="animation-delay:${d}s" d="M${x} ${y-r}Q${x} ${y} ${x+r} ${y}Q${x} ${y} ${x} ${y+r}Q${x} ${y} ${x-r} ${y}Q${x} ${y} ${x} ${y-r}Z" fill="#fff"/>`;
 const flakeShape='<g stroke="#ffd96a" stroke-width="2.6" stroke-linecap="round" fill="none"><path d="M0-11V11M-9.5-5.5L9.5 5.5M-9.5 5.5L9.5-5.5M-3-9L0-6L3-9M-3 9L0 6L3 9"/></g>';
 const PATTERN=[
  `<g transform="translate(14 14)">${flakeShape}</g><g transform="translate(41 41) scale(.65)">${flakeShape}</g>`,
- `<path d="M-6 18L18-6M-6 60L60-6M36 60L60 36" stroke="#ffffff" stroke-width="11" opacity=".28"/><path d="M-6 39L39-6M15 60L60 15" stroke="#e3243b" stroke-width="5" opacity=".75"/>`,
+ `<path d="M15 3L21 12H18L24 20H20L27 29H3L10 20H6L12 12H9Z" fill="#f6c945"/><rect x="13" y="29" width="4" height="4" fill="#b57e0c"/><circle cx="15" cy="3" r="2.6" fill="#fff6c2"/><circle cx="12" cy="22" r="1.7" fill="#c3162c"/><circle cx="18" cy="16" r="1.7" fill="#fff"/><circle cx="19" cy="25" r="1.7" fill="#fff"/><g transform="translate(27 27)"><path d="M15 6L21 15H18L24 23H6L12 15H9Z" fill="#7ee2a8" opacity=".6"/><rect x="13.5" y="23" width="3" height="4" fill="#7ee2a8" opacity=".6"/></g><circle cx="42" cy="10" r="2.2" fill="#fff" opacity=".75"/><circle cx="10" cy="44" r="2.2" fill="#fff" opacity=".75"/>`,
  `<path transform="translate(15 15)" d="M0-11L3-3H11L5 2L7 10L0 5L-7 10L-5 2L-11-3H-3Z" fill="#ffe27a"/><circle cx="42" cy="40" r="4" fill="#fff" opacity=".8"/><circle cx="43" cy="9" r="2.4" fill="#fff" opacity=".6"/><circle cx="9" cy="44" r="2.4" fill="#fff" opacity=".6"/>`];
 function presentSVG([a,m,d,rl,r,rd],i){
  const id=n=>n+i, u=n=>`url(#${n}${i})`;
@@ -275,6 +295,11 @@ function fit(){$('stage').style.transform=`translate(-50%,-50%) scale(${Math.min
 addEventListener('resize',fit);fit();
 
 /* ---------- one round ---------- */
+function choosePrizes(mode){
+  if(mode==='pick')return [...$('picks').value].map(Number).filter(n=>n>=1&&n<=3);
+  const n=mode==='count'?Number($('howmany').value):1,all=[1,2,3];
+  for(let i=2;i>0;i--){const j=rand(i+1);[all[i],all[j]]=[all[j],all[i]]}
+  return all.slice(0,n).sort()}
 let round=null;                       // the round that is running; null when idle
 class Stopped extends Error{}
 const alive=r=>{if(r!==round)throw new Stopped()};
@@ -316,6 +341,7 @@ async function readChat(r){
 function setup(r){
   $('stage').hidden=false;$('result').hidden=true;$('testtag').hidden=!r.test;$('timer').hidden=true;$('timer').classList.remove('hurry');confetti=[];coins=[];glitter=[];rings=[];
   fancy($('head'),$('title').value||DEF.title);say('GET READY...');
+  const n=r.prizes.length;$('odds').textContent=(n===3?'ALL 3 PRESENTS HAVE ROBUX':n+' OF 3 PRESENTS '+(n===1?'HAS':'HAVE')+' ROBUX')+(r.mode==='pick'?' • PLACED BY THE HOST':'');prizeRows();
   boxes.forEach(b=>{b.className='box idlebob';b.querySelector('.inside').innerHTML='';b.querySelector('.bar span').textContent=''});showVotes(r)}
 
 async function play(test){
@@ -325,9 +351,10 @@ async function play(test){
   if(!(secs>=(test?5:15)&&secs<=600&&late>=0&&late<=60))return status('Voting time must be 15 to 600 seconds, and the extra wait 0 to 60.',true);
   const vid=videoId($('video').value);
   if(!test&&(!vid||!$('key').value.trim()))return status('Add your livestream link and your API key first.',true);
+  if($('mode').value==='pick'&&!/[123]/.test($('picks').value))return status('Choose at least 1 present with Robux.',true);
   save();
   const r=round={test,votes:new Map(),page:null,counting:false,done:false,
-    prize:1+rand(3),amount:min+rand(max-min+1)};      // decided before anyone votes
+    mode:$('mode').value,prizes:choosePrizes($('mode').value),amount:min+rand(max-min+1)};      // decided before anyone votes
   try{
     status(test?'Test round running.':'Connecting to YouTube chat...');
     if(!test){
@@ -354,7 +381,7 @@ async function play(test){
   }catch(e){
     if(e instanceof Stopped)return;
     // never pick a winner from half-counted votes
-    r.done=true;round=null;$('stage').hidden=true;$('panel').hidden=false;status('Game cancelled, nobody was picked.\n'+e.message,true)}}
+    r.done=true;round=null;prizeRows();$('stage').hidden=true;$('panel').hidden=false;status('Game cancelled, nobody was picked.\n'+e.message,true)}}
 
 async function reveal(r){
   const counts=countVotes(r),top=Math.max(...counts);
@@ -368,7 +395,7 @@ async function reveal(r){
   for(let i=0;i<14;i++)tone(180+i*28,i*.16,.12,.1,'triangle');
   for(let i=1;i<8;i++)setTimeout(()=>{if(r===round)sparkle(bxPos,420,4+i*2,4+i)},i*290);
   await sleep(2400,r);svg.classList.remove('shake');
-  const won=pick===r.prize;
+  const won=r.prizes.includes(pick);
   if(won)b.querySelector('.inside').innerHTML=coin(95,80,30,.15)+coin(150,38,38,.3)+coin(207,78,30,.45)+coin(72,25,22,.6)+coin(228,20,22,.7);
   b.classList.add('open');flash();rings.push({x:bxPos,y:390,r:30,v:13,a:1,c:'255,255,255'});
   if(won){b.classList.add('won');burst(bxPos);fountain(bxPos,r);sparkle(bxPos,370,60,11);[523,659,784,1047,1319].forEach((f,i)=>tone(f,i*.12,.5))}else{sparkle(bxPos,385,34,5,['#dfeeffaa','#ffffffaa','#b9d3f0aa'],true);[392,330,262].forEach((f,i)=>tone(f,i*.3,.45,.12,'triangle'))}
@@ -384,13 +411,13 @@ async function reveal(r){
 
 function finish(r,won,a,b){
   boxes.forEach(x=>x.classList.add('over'));
-  r.done=true;$('timer').hidden=true;$('result').hidden=false;$('result').className=won?'win':'lose';fancy($('r1'),a);$('r2').textContent=b;
+  r.done=true;prizeRows();$('timer').hidden=true;$('result').hidden=false;$('result').className=won?'win':'lose';fancy($('r1'),a);$('r2').textContent=b;
   say(won?'CONGRATULATIONS!':'GAME OVER');status(a+' '+b);
   const stay=Number($('stay').value);if(stay>0)setTimeout(()=>{if(r===round)close_()},stay*1000)}
-function close_(){round=null;$('stage').hidden=true;confetti=[];coins=[];glitter=[];rings=[]}
+function close_(){round=null;prizeRows();$('stage').hidden=true;confetti=[];coins=[];glitter=[];rings=[]}
 
 function history_(){const h=store.get(HKEY,[]);$('history').replaceChildren(...(h.length?h.map(x=>{const li=document.createElement('li');li.textContent=`${x.name}: ${x.amount} Robux (${x.at})`;return li}):[Object.assign(document.createElement('li'),{textContent:'No winners yet'})]))}
-history_();
+history_();prizeRows();
 $('panel').addEventListener('submit',e=>{e.preventDefault();play(false)});
 $('test').onclick=()=>play(true);
 $('cancel').onclick=()=>{close_();status('Game stopped.')};
