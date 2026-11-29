@@ -95,7 +95,6 @@ function draw(ms){
   const W=Math.ceil(widest)+110,H=480;
   if(cv.width!==W||cv.height!==H){cv.width=shineLayer.width=W;cv.height=shineLayer.height=H}
   g.clearRect(0,0,W,H);g.textBaseline='middle';g.lineJoin='round';g.textAlign='left';
-  lights(W,t);
   const glyphs=[];
   const add=(text,x,y,size,top,bottom,li)=>{g.font=FONT(size);const chars=Array.from(text);let pre='';
     chars.forEach((ch,i)=>{const cx=x+g.measureText(pre).width;pre+=ch;
