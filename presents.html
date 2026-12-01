@@ -68,6 +68,10 @@ html.obs,body.obs{background:transparent}
 #result.win #r2{animation:breathe .9s ease-in-out infinite;text-shadow:0 0 14px #ffd24a,0 3px 0 #000}
 @keyframes pop{from{transform:scale(.4);opacity:0}}
 #odds{position:absolute;top:628px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:5px 24px;border-radius:30px;background:#06142be6;border:3px solid #ffd24a;font-size:28px;letter-spacing:1px}
+.tag{position:absolute;left:50%;top:232px;translate:-50% 0;white-space:nowrap;z-index:3;padding:2px 18px;border-radius:24px;font-size:28px;border:4px solid #fff;box-shadow:0 6px 12px #0008;animation:pop .5s cubic-bezier(.2,1.7,.4,1)}
+.tag.here{background:#0f8a4d;border-color:#ffd24a}.tag.empty{background:#8d0c1c}
+.reveal{transform:scale(1.08);z-index:2}
+.reveal svg .body{filter:drop-shadow(0 0 18px #3dff94)}
 #flash{position:absolute;inset:-400px;background:radial-gradient(closest-side,#fff8d0,#fff0 70%);opacity:0;pointer-events:none;z-index:5}
 #flash.go{animation:flash .8s ease-out}
 @keyframes flash{15%{opacity:.85}}
@@ -363,7 +367,7 @@ function setup(r){
   $('stage').hidden=false;$('result').hidden=true;$('testtag').hidden=!r.test;$('timer').hidden=true;$('timer').classList.remove('hurry');confetti=[];coins=[];glitter=[];rings=[];
   fancy($('head'),$('title').value||DEF.title);say('GET READY...');
   const n=r.prizes.length;$('odds').textContent=(n===3?'ALL 3 PRESENTS HAVE ROBUX':n+' OF 3 PRESENTS '+(n===1?'HAS':'HAVE')+' ROBUX')+(r.mode==='pick'?' • PLACED BY THE HOST':'');prizeRows();
-  boxes.forEach(b=>{b.className='box idlebob';b.querySelector('.inside').innerHTML='';b.querySelector('.bar span').textContent=''});showVotes(r)}
+  boxes.forEach(b=>{b.querySelector('.tag')?.remove();b.className='box idlebob';b.querySelector('.inside').innerHTML='';b.querySelector('.bar span').textContent=''});showVotes(r)}
 
 async function play(test){
   const min=Number($('min').value),max=Number($('max').value),secs=Number($('secs').value),late=Number($('late').value);
@@ -421,7 +425,9 @@ async function reveal(r){
   b.classList.add('open');flash();rings.push({x:bxPos,y:390,r:30,v:13,a:1,c:'255,255,255'});
   if(won){b.classList.add('won');burst(bxPos);fountain(bxPos,r);sparkle(bxPos,370,60,11);[523,659,784,1047,1319].forEach((f,i)=>tone(f,i*.12,.5))}else{sparkle(bxPos,385,34,5,['#dfeeffaa','#ffffffaa','#b9d3f0aa'],true);[392,330,262].forEach((f,i)=>tone(f,i*.3,.45,.12,'triangle'))}
   await sleep(1500,r);
-  if(!won)return finish(r,false,'NO ROBUX THIS TIME!','This present was empty. The minigame is over.');
+  if(!won){await showWhere(r,pick);
+    const one=r.prizes.length===1,where=one?'present '+r.prizes[0]:'presents '+r.prizes.join(' and ');
+    return finish(r,false,'NO ROBUX THIS TIME!',`The ${r.amount} Robux ${one?'were':'could be found'} in ${where}.`)}
   const voters=[...r.votes.values()].filter(v=>v.pick===pick);
   say(`THERE WERE ${r.amount} ROBUX INSIDE! PICKING A WINNER...`);
   $('result').hidden=false;$('result').className='';boxes.forEach(x=>x.classList.add('over'));fancy($('r1'),r.amount+' ROBUX!');
@@ -429,6 +435,23 @@ async function reveal(r){
   const winner=voters[rand(voters.length)].name;
   if(!r.test){const h=store.get(HKEY,[]);h.unshift({name:winner,amount:r.amount,at:new Date().toLocaleString()});store.set(HKEY,h.slice(0,20));history_()}
   burst(640);burst(200);burst(1080);firework(r);flash();finish(r,true,`${r.amount} ROBUX WINNER!`,'🎉 '+winner+' 🎉')}
+
+function addTag(box,kind,text){const t=document.createElement('div');t.className='tag '+kind;t.textContent=text;box.append(t)}
+// after a wrong pick: open the right present(s), so everyone sees where the Robux really were
+async function showWhere(r,pick){
+  addTag(boxes[pick-1],'empty','EMPTY!');
+  say('SO WHERE WERE THE ROBUX...?');
+  const right=r.prizes.map(n=>boxes[n-1]);
+  right.forEach(x=>{x.classList.remove('dim');x.querySelector('svg').classList.add('shake')});
+  for(let i=0;i<8;i++)tone(200+i*40,i*.16,.12,.09,'triangle');
+  await sleep(1500,r);
+  say(r.prizes.length===1?`THE ROBUX WERE IN PRESENT ${r.prizes[0]}!`:`THE ROBUX WERE IN PRESENTS ${r.prizes.join(' AND ')}!`);
+  right.forEach((x,k)=>{const at=280+(r.prizes[k]-1)*360;x.querySelector('svg').classList.remove('shake');
+    x.querySelector('.inside').innerHTML=coin(95,80,30,.15)+coin(150,38,38,.3)+coin(207,78,30,.45)+coin(72,25,22,.6)+coin(228,20,22,.7);
+    x.classList.add('reveal','open','won');addTag(x,'here','ROBUX WERE HERE!');
+    rings.push({x:at,y:400,r:30,v:9,a:1,c:'90,255,160'});sparkle(at,370,40,8,['#fff','#7dffb0','#ffd24a'])});
+  [523,659,784].forEach((f,i)=>tone(f,i*.13,.35));
+  await sleep(2200,r)}
 
 function finish(r,won,a,b){
   boxes.forEach(x=>x.classList.add('over'));
